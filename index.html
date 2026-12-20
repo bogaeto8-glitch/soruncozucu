@@ -277,7 +277,7 @@
           </div>
           <div class="inline-flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2 text-xs font-bold text-emerald-300">
             <i data-lucide="shield-check" class="h-4 w-4"></i>
-            Önizleme Formu (6 Fotoğrafa Kadar)
+            Aktif Destek Formu (E-postaya İletilir)
           </div>
         </div>
 
@@ -343,21 +343,24 @@
               <span id="photoCounter" class="rounded-full bg-white/10 px-3 py-0.5 text-xs font-bold text-amberCS">0 / 6</span>
             </div>
 
-            <div id="dropZone" class="drop-zone flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-white/20 bg-slate-950/50 px-4 py-8 text-center transition cursor-pointer hover:border-amberCS/60">
-              <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-amberCS/15 text-amberCS mb-3">
+            <label for="photoInput" id="dropZone" class="drop-zone relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-white/20 bg-slate-950/50 px-4 py-8 text-center transition cursor-pointer hover:border-amberCS/60 active:border-amberCS select-none">
+              <div class="flex h-12 w-12 items-center justify-center rounded-2xl bg-amberCS/15 text-amberCS mb-3 pointer-events-none">
                 <i data-lucide="image-plus" class="h-6 w-6"></i>
               </div>
-              <p class="text-sm font-bold text-white">Fotoğrafları buraya sürükle veya tıklayıp seç</p>
-              <p class="mt-1 text-xs text-slate-400">PNG, JPG, WEBP • En fazla 6 fotoğraf</p>
-              <input id="photoInput" type="file" accept="image/*" multiple class="hidden" />
-            </div>
+              <p class="text-sm font-bold text-white pointer-events-none">Fotoğraf eklemek için dokun veya sürükle</p>
+              <p class="mt-1 text-xs text-slate-400 pointer-events-none">PNG, JPG, WEBP • En fazla 6 fotoğraf</p>
+              <span class="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-amberCS/50 bg-amberCS/15 px-4 py-2 text-xs font-bold text-amberCS pointer-events-none">
+                <i data-lucide="upload" class="h-3.5 w-3.5"></i> Fotoğraf Seç
+              </span>
+              <input id="photoInput" type="file" accept="image/*" multiple class="sr-only" />
+            </label>
 
             <div id="photoPreviewGrid" class="mt-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3"></div>
           </div>
 
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
             <p class="text-xs text-slate-400">
-              Not: Bu site şu an tarayıcı içi önizleme olarak çalışır; gerçek e-posta/WhatsApp gönderimi için yayınlarken Formspree veya kendi sunucuna bağlayabilirsin.
+              Talebin doğrudan <strong>Sorun Çözücü</strong> ekibine iletilir. Ücretsiz e-posta limiti nedeniyle büyük boyutlu fotoğraflarda küçük görseller kullanman önerilir.
             </p>
             <button type="submit" class="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amberCS to-orange-500 px-7 py-3.5 text-sm font-extrabold text-slate-950 shadow-lg shadow-orange-500/25 transition hover:brightness-110">
               <i data-lucide="send" class="h-4 w-4"></i>
@@ -672,7 +675,7 @@
     let codes = loadStore('sc_codes_v3', DEFAULT_CODES);
     let programs = loadStore('sc_programs_v3', DEFAULT_PROGRAMS);
 
-    // Admin Mode (preview PIN: 1234 — visitors cannot see add/delete buttons unless unlocked)
+    // Admin Mode (visitors cannot see add/delete buttons unless unlocked)
     const ADMIN_PIN = '14532002';
     let isAdmin = false;
     let selectedChannel = 'WhatsApp';
@@ -976,6 +979,7 @@
         updateAdminUI();
         showToast('Yönetici modu açıldı! Artık ekleme/silme yapabilirsin.');
       } else {
+        showToast('Hatalı şifre!');
       }
     });
 
@@ -1104,14 +1108,13 @@
       toAdd.forEach(file => {
         const reader = new FileReader();
         reader.onload = ev => {
-          uploadedPhotos.push({ name: file.name, url: ev.target.result });
+          uploadedPhotos.push({ name: file.name, url: ev.target.result, file: file });
           renderPhotos();
         };
         reader.readAsDataURL(file);
       });
     }
 
-    dropZone.addEventListener('click', () => photoInput.click());
     photoInput.addEventListener('change', e => {
       handleFiles(e.target.files);
       photoInput.value = '';
@@ -1128,7 +1131,7 @@
     const ticketModal = document.getElementById('ticketModal');
     document.getElementById('closeTicketModal').addEventListener('click', () => ticketModal.classList.add('hidden'));
 
-    document.getElementById('ticketForm').addEventListener('submit', e => {
+    document.getElementById('ticketForm').addEventListener('submit', async e => {
       e.preventDefault();
       const contactValue = document.getElementById('contactValue').value.trim();
       const userName = document.getElementById('userName').value.trim();
@@ -1142,26 +1145,68 @@
       }
 
       const ticketId = 'SC-' + Math.floor(1000 + Math.random() * 9000);
-      submittedTickets.unshift({
-        id: ticketId,
-        userName,
-        channel: selectedChannel,
-        contactValue,
-        os,
-        cat,
-        desc,
-        photoCount: uploadedPhotos.length,
-        time: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      const origBtnHtml = submitBtn.innerHTML;
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = 'Gönderiliyor...';
+
+      const fd = new FormData();
+      fd.append('talep_no', ticketId);
+      fd.append('ad_soyad', userName);
+      fd.append('iletisim_kanali', selectedChannel);
+      fd.append('iletisim_bilgisi', contactValue);
+      fd.append('isletim_sistemi', os);
+      fd.append('sorun_bolumu', cat);
+      fd.append('ariza_aciklamasi', desc);
+      fd.append('_subject', `Yeni Arıza Kaydı [${ticketId}] - ${userName}`);
+      uploadedPhotos.forEach((p, idx) => {
+        if (p.file) fd.append(`foto_${idx + 1}`, p.file, p.name);
       });
 
-      document.getElementById('ticketModalText').textContent =
-        `Talep No: ${ticketId} • ${selectedChannel} (${contactValue}) üzerinden dönüş yapılacak. Eklenen fotoğraf: ${uploadedPhotos.length}/6.`;
-      ticketModal.classList.remove('hidden');
+      try {
+        const res = await fetch('https://formspree.io/f/xljnpgdb', {
+          method: 'POST',
+          body: fd,
+          headers: { 'Accept': 'application/json' }
+        });
+        if (!res.ok) {
+          let errMsg = 'Gönderim başarısız oldu.';
+          try {
+            const data = await res.json();
+            if (data && data.errors && data.errors.length) {
+              errMsg = data.errors.map(x => x.message).join(' ');
+            }
+          } catch (err) {}
+          showToast(errMsg + ' (Fotoğrafsız veya daha küçük dosyayla dene)');
+          return;
+        }
 
-      renderTicketsHistory();
-      e.target.reset();
-      uploadedPhotos = [];
-      renderPhotos();
+        submittedTickets.unshift({
+          id: ticketId,
+          userName,
+          channel: selectedChannel,
+          contactValue,
+          os,
+          cat,
+          desc,
+          photoCount: uploadedPhotos.length,
+          time: new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })
+        });
+
+        document.getElementById('ticketModalText').textContent =
+          `Talep No: ${ticketId} • Mesajın başarıyla iletildi! ${selectedChannel} (${contactValue}) üzerinden dönüş yapılacak. Eklenen fotoğraf: ${uploadedPhotos.length}/6.`;
+        ticketModal.classList.remove('hidden');
+
+        renderTicketsHistory();
+        e.target.reset();
+        uploadedPhotos = [];
+        renderPhotos();
+      } catch (err) {
+        showToast('Bağlantı hatası! İnternetini kontrol edip tekrar dene.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = origBtnHtml;
+      }
     });
 
     function renderTicketsHistory() {
